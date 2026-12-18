@@ -227,6 +227,19 @@ function ApprovalCard({ body }: { body: B }) {
           <>
             <Field label={copy.rows.model}>{str(body.modelName) || str(body.modelId)}</Field>
             {str(body.priceLabel) ? <Field label={copy.rows.price}>{str(body.priceLabel)}</Field> : null}
+            {(() => {
+              const vals = body.values && typeof body.values === "object" ? Object.entries(body.values as B) : [];
+              const cnt = num(body.count);
+              const parts = vals.map(([k, v]) => `${k}: ${typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v)}`);
+              if (cnt && cnt > 1) parts.push(`count: ${cnt}`);
+              return parts.length ? (
+                <div className="sm:col-span-2">
+                  <Field label="Settings">
+                    <span className="font-mono text-xs">{parts.join(" · ")}</span>
+                  </Field>
+                </div>
+              ) : null;
+            })()}
             <div className="sm:col-span-2">
               <Field label={copy.schedules.prompt}>{str(body.prompt)}</Field>
             </div>

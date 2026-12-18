@@ -115,10 +115,25 @@ const generateMedia: ToolDef = {
     const filled: Record<string, number> = {};
     for (const [slot, ids] of Object.entries(inputs)) filled[slot] = Array.isArray(ids) ? ids.length : 0;
 
+    // Reject unknown control keys instead of silently falling back to defaults (e.g. aspect_ratio vs aspect).
+    const knownControls = new Set(model.controls.map((c) => c.id));
+    const unknownKeys = Object.keys(values).filter((k) => !knownControls.has(k));
+    if (unknownKeys.length) {
+      const allowed = model.controls
+        .map((c) => (c.type === "select" ? `${c.id} (${c.options.map((o) => o.value).join("|")})` : c.id))
+        .join(", ");
+      return fail(
+        `Unknown control key(s) for ${model.id}: ${unknownKeys.join(", ")}. Valid keys in "values": ${allowed || "none"}.`,
+        "Unknown setting key",
+      );
+    }
+
+    const resolved = resolveValues(model, values, filled);
+
     // Price shown on the card. submitJobs prices again and is the one that charges.
     let price: number;
     try {
-      price = quoteJob(model, { prompt, values: resolveValues(model, values, filled), filled, count }).millicredits;
+      price = quoteJob(model, { prompt, values: resolved, filled, count }).millicredits;
     } catch {
       return fail("Could not price that request. Check the values with get_model.", "Could not price");
     }
@@ -130,6 +145,7 @@ const generateMedia: ToolDef = {
         modelName: model.name,
         kind: model.kind,
         prompt,
+        values: resolved,
         count,
         price,
         priceLabel: `${formatCredits(price)} credits`,
@@ -169,7 +185,12 @@ const generateMedia: ToolDef = {
       errors: done.filter((j) => j.error).map((j) => j.error!.message),
     });
     return ok(
-      json({ status, files: assets.map((a) => ({ fileId: a.id, kind: a.kind })), errors: done.filter((j) => j.error).map((j) => j.error!.message) }),
+      json({
+        status,
+        values: resolved,
+        files: assets.map((a) => ({ fileId: a.id, kind: a.kind, width: a.width, height: a.height })),
+        errors: done.filter((j) => j.error).map((j) => j.error!.message),
+      }),
       status === "succeeded" ? `Made ${assets.length} ${assets.length === 1 ? "file" : "files"}` : `Generation ${status}`,
     );
   },
