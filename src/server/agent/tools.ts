@@ -1,7 +1,7 @@
 import "server-only";
 
 import { formatCredits } from "@/config/economy";
-import { listAssets, ownedAsset, toAsset } from "@/server/assets";
+import { listAssets, ownedAsset, readAsset, toAsset } from "@/server/assets";
 import type { User } from "@/server/auth";
 import { ApiError } from "@/server/errors";
 import { getJob, submitJobs, type Job } from "@/server/jobs";
@@ -21,7 +21,14 @@ import { asData, clip, isRecord, sleep } from "./util";
  * `ctx.ask`. Only the member's own request to the answer route can resolve an `ask`.
  */
 
-export type Answer = { status: "allowed" | "always" | "denied" | "answered" | "expired"; choice?: string };
+export type Answer = {
+  status: "allowed" | "always" | "denied" | "answered" | "expired";
+  choice?: string;
+  prompt?: string;
+  modelId?: string;
+  values?: Record<string, unknown>;
+  count?: number;
+};
 
 export interface ToolCtx {
   user: User;
@@ -138,6 +145,10 @@ const generateMedia: ToolDef = {
       return fail("Could not price that request. Check the values with get_model.", "Could not price");
     }
 
+    let finalModel = model;
+    let finalValues = resolved;
+    let finalCount = count;
+    let finalPrompt = prompt;
     if (ctx.mode === "ask") {
       const answer = await ctx.ask("approval", "generate_media", {
         title: `Generate with ${model.name}`,
@@ -146,6 +157,7 @@ const generateMedia: ToolDef = {
         kind: model.kind,
         prompt,
         values: resolved,
+        filled,
         count,
         price,
         priceLabel: `${formatCredits(price)} credits`,
@@ -154,22 +166,31 @@ const generateMedia: ToolDef = {
       if (answer.status !== "allowed" && answer.status !== "always") {
         return ok(`The member did not approve this generation (${answer.status}). Do not retry it unless they ask.`, "Not approved");
       }
+      if (answer.modelId) {
+        const chosen = getModel(answer.modelId);
+        if (chosen && chosen.status === "available") finalModel = chosen;
+      }
+      if (answer.count) finalCount = Math.min(Math.max(1, answer.count), finalModel.batch.max);
+      if (answer.values || finalModel.id !== model.id) {
+        finalValues = resolveValues(finalModel, (answer.values ?? resolved) as Record<string, string | number | boolean>, filled);
+      }
+      if (answer.prompt) finalPrompt = answer.prompt;
     }
 
     let jobs: Job[];
     try {
-      jobs = submitJobs(ctx.user, { modelId: model.id, prompt, values, inputs, count, surface: "super", meta: { superChatId: ctx.chatId, superTurnId: ctx.turnId } });
+      jobs = submitJobs(ctx.user, { modelId: finalModel.id, prompt: finalPrompt, values: finalValues, inputs, count: finalCount, surface: "super", meta: { superChatId: ctx.chatId, superTurnId: ctx.turnId } });
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "The generation could not start.";
-      addRow(ctx.chatId, "card", { card: "result", status: "failed", modelId: model.id, modelName: model.name, prompt, jobIds: [], assetIds: [], files: [], message: msg });
+      addRow(ctx.chatId, "card", { card: "result", status: "failed", modelId: finalModel.id, modelName: finalModel.name, prompt: finalPrompt, jobIds: [], assetIds: [], files: [], message: msg });
       return fail(`Generation refused: ${msg}`, msg);
     }
     const card = addRow(ctx.chatId, "card", {
       card: "result",
       status: "running",
-      modelId: model.id,
-      modelName: model.name,
-      prompt,
+      modelId: finalModel.id,
+      modelName: finalModel.name,
+      prompt: finalPrompt,
       cost: jobs.reduce((s, j) => s + j.cost, 0),
       jobIds: jobs.map((j) => j.id),
       assetIds: [],
@@ -187,7 +208,10 @@ const generateMedia: ToolDef = {
     return ok(
       json({
         status,
-        values: resolved,
+        modelId: finalModel.id,
+        prompt: finalPrompt,
+        values: finalValues,
+        count: finalCount,
         files: assets.map((a) => ({ fileId: a.id, kind: a.kind, width: a.width, height: a.height })),
         errors: done.filter((j) => j.error).map((j) => j.error!.message),
       }),
@@ -254,12 +278,26 @@ const libraryTools: ToolDef[] = [
   },
   {
     name: "get_asset",
-    description: "Get details of one of the member's files by id.",
+    description:
+      "Get details of one of the member's files by id. For image files under 4 MB, also returns the image itself so you can view it directly—never curl Parallax URLs.",
     input_schema: { type: "object", properties: { fileId: { type: "string" } }, required: ["fileId"] },
     async run(ctx, input) {
       try {
-        const a = toAsset(ownedAsset(ctx.user.id, S(input.fileId, "fileId", 64)));
-        return ok(json({ fileId: a.id, kind: a.kind, mime: a.mime, width: a.width, height: a.height, duration: a.duration, title: a.title, prompt: a.prompt, modelId: a.modelId }), `Read file ${a.id}`);
+        const row = ownedAsset(ctx.user.id, S(input.fileId, "fileId", 64));
+        const a = toAsset(row);
+        const meta = json({ fileId: a.id, kind: a.kind, mime: a.mime, width: a.width, height: a.height, duration: a.duration, title: a.title, prompt: a.prompt, modelId: a.modelId });
+        const viewable = a.mime === "image/png" || a.mime === "image/jpeg" || a.mime === "image/webp" || a.mime === "image/gif";
+        if (a.kind === "image" && viewable && row.bytes <= 4 * 1024 * 1024) {
+          const buf = await readAsset(row);
+          return {
+            content: [
+              { type: "text", text: asData("asset", meta) },
+              { type: "image", source: { type: "base64", media_type: a.mime as "image/png" | "image/jpeg" | "image/webp" | "image/gif", data: buf.toString("base64") } },
+            ],
+            summary: `Read image ${a.id}`,
+          };
+        }
+        return ok(meta, `Read file ${a.id}`);
       } catch {
         return fail("No such file in the member's library.");
       }

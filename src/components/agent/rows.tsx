@@ -20,8 +20,10 @@ import {
   Wrench,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { formatCredits } from "@/config/economy";
 import { copy } from "@/content/agent";
 import { api, errorMessage } from "@/lib/api";
+import { getModel, models as allModels, quoteJob, resolveValues, type Filled, type Values } from "@/registry";
 import { Button, cn, Spinner } from "@/ui";
 import type { ComputerStatus, FileRef, Row } from "./types";
 
@@ -189,7 +191,7 @@ function StatusLine({ status, decision, answer }: { status: string; decision?: s
 function useAnswer(approvalId: string) {
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const answer = async (body: Record<string, string>, key: string) => {
+  const answer = async (body: Record<string, unknown>, key: string) => {
     setBusy(key);
     setProblem(null);
     try {
@@ -217,31 +219,140 @@ function ApprovalCard({ body }: { body: B }) {
   const choices = Array.isArray(body.choices) ? (body.choices as string[]) : ["allow", "deny"];
   const { busy, problem, answer } = useAnswer(str(body.approvalId));
   const tool = str(body.tool);
+  const isMedia = tool === "generate_media";
+  const initialModelId = str(body.modelId);
+  const initialPrompt = str(body.prompt);
+  const initialValues = (body.values && typeof body.values === "object" ? body.values : {}) as Values;
+  const initialFilled = (body.filled && typeof body.filled === "object" ? body.filled : {}) as Filled;
+  const initialCount = num(body.count) ?? 1;
+  const cardKind = str(body.kind) || getModel(initialModelId)?.kind || "image";
+
+  const [editing, setEditing] = useState(false);
+  const [draftModelId, setDraftModelId] = useState(initialModelId);
+  const [draftValues, setDraftValues] = useState<Values>(initialValues);
+  const [draftCount, setDraftCount] = useState(initialCount);
+  const [draftPrompt, setDraftPrompt] = useState(initialPrompt);
+
+  const modelChoices = isMedia ? allModels.filter((m) => m.kind === cardKind && m.status === "available") : [];
+  const activeModel = isMedia ? getModel(editing ? draftModelId : initialModelId) : undefined;
+  const resolvedDraft = activeModel ? resolveValues(activeModel, editing ? draftValues : initialValues, initialFilled) : {};
+  const livePriceLabel = (() => {
+    if (!isMedia || !editing || !activeModel) return str(body.priceLabel);
+    try {
+      const q = quoteJob(activeModel, {
+        prompt: draftPrompt,
+        values: resolvedDraft,
+        filled: initialFilled,
+        count: Math.min(Math.max(1, draftCount), activeModel.batch.max),
+      });
+      return `${formatCredits(q.millicredits)} credits`;
+    } catch {
+      return str(body.priceLabel);
+    }
+  })();
+
   const args = body.args && typeof body.args === "object" ? Object.entries(body.args as B) : [];
   const interval = num(body.intervalMinutes);
   const labels: Record<string, string> = { allow: copy.rows.allow, always: copy.rows.always, deny: copy.rows.deny };
+  const selectCls = "w-full rounded-lg border border-border-default bg-surface-sunken px-2.5 py-1.5 text-sm text-text-primary focus:border-brand focus:outline-none";
+
   return (
     <CardFrame icon={<ShieldCheck className="size-4 text-brand" strokeWidth={1.5} aria-hidden />} title={str(body.title) || tool} tone={status === "pending" ? "ask" : "default"}>
       <dl className="grid gap-3 sm:grid-cols-[1fr_auto]">
-        {tool === "generate_media" ? (
+        {isMedia ? (
           <>
-            <Field label={copy.rows.model}>{str(body.modelName) || str(body.modelId)}</Field>
-            {str(body.priceLabel) ? <Field label={copy.rows.price}>{str(body.priceLabel)}</Field> : null}
-            {(() => {
-              const vals = body.values && typeof body.values === "object" ? Object.entries(body.values as B) : [];
-              const cnt = num(body.count);
-              const parts = vals.map(([k, v]) => `${k}: ${typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v)}`);
-              if (cnt && cnt > 1) parts.push(`count: ${cnt}`);
-              return parts.length ? (
-                <div className="sm:col-span-2">
-                  <Field label="Settings">
-                    <span className="font-mono text-xs">{parts.join(" · ")}</span>
-                  </Field>
-                </div>
-              ) : null;
-            })()}
+            <Field label={copy.rows.model}>
+              {status === "pending" && editing && modelChoices.length > 0 ? (
+                <select
+                  value={draftModelId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    const nextModel = getModel(nextId);
+                    setDraftModelId(nextId);
+                    if (nextModel) {
+                      setDraftValues(resolveValues(nextModel, draftValues, initialFilled));
+                      setDraftCount((c) => Math.min(Math.max(1, c), nextModel.batch.max));
+                    }
+                  }}
+                  className={cn(selectCls, "mt-1")}
+                >
+                  {modelChoices.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                str(body.modelName) || str(body.modelId)
+              )}
+            </Field>
+            {livePriceLabel ? <Field label={copy.rows.price}>{livePriceLabel}</Field> : null}
+            {status === "pending" && editing && activeModel ? (
+              <div className="grid gap-2.5 sm:col-span-2 sm:grid-cols-3">
+                {activeModel.controls
+                  .filter((c) => c.type === "select")
+                  .map((c) => (
+                    <label key={c.id} className="flex flex-col gap-1">
+                      <span className="text-[11px] font-medium uppercase tracking-wide text-text-secondary">{c.label || c.id}</span>
+                      <select
+                        value={String(resolvedDraft[c.id] ?? c.default)}
+                        onChange={(e) => setDraftValues((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                        className={selectCls}
+                      >
+                        {c.options.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                {activeModel.batch.max > 1 ? (
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-medium uppercase tracking-wide text-text-secondary">Count</span>
+                    <select
+                      value={String(Math.min(Math.max(1, draftCount), activeModel.batch.max))}
+                      onChange={(e) => setDraftCount(Number(e.target.value))}
+                      className={selectCls}
+                    >
+                      {Array.from({ length: activeModel.batch.max }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+              </div>
+            ) : (
+              (() => {
+                const vals = body.values && typeof body.values === "object" ? Object.entries(body.values as B) : [];
+                const cnt = num(body.count);
+                const parts = vals.map(([k, v]) => `${k}: ${typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v)}`);
+                if (cnt && cnt > 1) parts.push(`count: ${cnt}`);
+                return parts.length ? (
+                  <div className="sm:col-span-2">
+                    <Field label="Settings">
+                      <span className="font-mono text-xs">{parts.join(" · ")}</span>
+                    </Field>
+                  </div>
+                ) : null;
+              })()
+            )}
             <div className="sm:col-span-2">
-              <Field label={copy.schedules.prompt}>{str(body.prompt)}</Field>
+              <Field label={copy.schedules.prompt}>
+                {status === "pending" && editing ? (
+                  <textarea
+                    value={draftPrompt}
+                    onChange={(e) => setDraftPrompt(e.target.value)}
+                    rows={5}
+                    maxLength={4000}
+                    className="mt-1 w-full resize-y rounded-lg border border-border-default bg-surface-sunken p-2.5 text-sm leading-5 text-text-primary focus:border-brand focus:outline-none"
+                  />
+                ) : (
+                  initialPrompt
+                )}
+              </Field>
             </div>
           </>
         ) : (
@@ -265,11 +376,44 @@ function ApprovalCard({ body }: { body: B }) {
       {status === "pending" ? (
         <div className="flex flex-wrap gap-2">
           {choices.map((c) => (
-            <Button key={c} variant={c === "allow" ? "lime" : c === "always" ? "soft" : "outline"} size="sm" disabled={!!busy} onClick={() => void answer({ decision: c }, c)}>
+            <Button
+              key={c}
+              variant={c === "allow" ? "lime" : c === "always" ? "soft" : "outline"}
+              size="sm"
+              disabled={!!busy || (isMedia && editing && c !== "deny" && !draftPrompt.trim())}
+              onClick={() => {
+                const payload: Record<string, unknown> = { decision: c };
+                if (isMedia && editing && c !== "deny") {
+                  payload.prompt = draftPrompt.trim();
+                  payload.modelId = draftModelId;
+                  payload.values = resolvedDraft;
+                  payload.count = activeModel ? Math.min(Math.max(1, draftCount), activeModel.batch.max) : draftCount;
+                }
+                void answer(payload, c);
+              }}
+            >
               {busy === c ? <Spinner /> : null}
               {labels[c] ?? c}
             </Button>
           ))}
+          {isMedia ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!!busy}
+              onClick={() => {
+                if (!editing) {
+                  setDraftModelId(initialModelId);
+                  setDraftValues(initialValues);
+                  setDraftCount(initialCount);
+                  setDraftPrompt(initialPrompt);
+                }
+                setEditing((v) => !v);
+              }}
+            >
+              {editing ? "Cancel edit" : "Edit"}
+            </Button>
+          ) : null}
         </div>
       ) : (
         <StatusLine status={status} decision={str(body.decision)} />

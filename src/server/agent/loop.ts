@@ -1,5 +1,7 @@
 import "server-only";
 
+import { formatCredits } from "@/config/economy";
+import { getModel, quoteJob, resolveValues, type Filled, type Values } from "@/registry";
 import { ownedAsset, toAsset } from "@/server/assets";
 import { userById, type User } from "@/server/auth";
 import { all, get, newId, parseJson, run } from "@/server/db";
@@ -447,7 +449,11 @@ async function ask(turn: TurnRow, kind: "approval" | "question", tool: string, c
  * The member's answer to a card. This route is the only way an approval is granted:
  * nothing the model writes can reach it.
  */
-export function answerCard(userId: string, approvalId: string, body: { decision?: unknown; choice?: unknown }) {
+export function answerCard(
+  userId: string,
+  approvalId: string,
+  body: { decision?: unknown; choice?: unknown; prompt?: unknown; modelId?: unknown; values?: unknown; count?: unknown },
+) {
   const a = get<ApprovalRow>("SELECT * FROM super_approvals WHERE id = ? AND user_id = ?", approvalId, userId);
   if (!a) throw new ApiError(404, "not_found", "That card does not exist.");
   if (a.status !== "pending") throw new ApiError(409, "already_answered", "This card was already answered or has expired.");
@@ -457,10 +463,60 @@ export function answerCard(userId: string, approvalId: string, body: { decision?
   if (a.kind === "approval") {
     const d = body.decision;
     const cardRow = get<{ body: string }>("SELECT body FROM super_rows WHERE chat_id = ? AND seq = ?", a.chat_id, a.row_seq);
-    const choices = parseJson<{ choices?: string[] }>(cardRow?.body, {}).choices ?? ["allow", "deny"];
+    const cardBody = parseJson<Record<string, unknown>>(cardRow?.body, {});
+    const choices = Array.isArray(cardBody.choices) ? (cardBody.choices as string[]) : ["allow", "deny"];
     if (typeof d !== "string" || !choices.includes(d)) throw badRequest(`Answer with one of: ${choices.join(", ")}.`);
     answer = { status: d === "allow" ? "allowed" : d === "always" ? "always" : "denied" };
     patch = { status: d === "deny" ? "denied" : "allowed", decision: d };
+    if (a.tool === "generate_media" && d !== "deny") {
+      const hasOverride = body.prompt !== undefined || body.modelId !== undefined || body.values !== undefined || body.count !== undefined;
+      if (hasOverride) {
+        const origModelId = typeof cardBody.modelId === "string" ? cardBody.modelId : "";
+        const effModelId = typeof body.modelId === "string" && body.modelId ? body.modelId : origModelId;
+        const model = getModel(effModelId);
+        if (!model || model.status !== "available") throw badRequest("Unknown or unavailable model.");
+        const origPrompt = typeof cardBody.prompt === "string" ? cardBody.prompt : "";
+        let effPrompt = origPrompt;
+        if (body.prompt !== undefined) {
+          if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 4000) {
+            throw badRequest("Edited prompt must be between 1 and 4,000 characters.");
+          }
+          effPrompt = body.prompt.trim();
+        }
+        const origCount = typeof cardBody.count === "number" ? cardBody.count : 1;
+        let effCount = origCount;
+        if (body.count !== undefined) {
+          const n = Math.floor(Number(body.count));
+          if (!Number.isFinite(n) || n < 1 || n > model.batch.max) {
+            throw badRequest(`Count must be between 1 and ${model.batch.max} for ${model.name}.`);
+          }
+          effCount = n;
+        }
+        const filled = (cardBody.filled && typeof cardBody.filled === "object" ? cardBody.filled : {}) as Filled;
+        const rawVals = (
+          body.values && typeof body.values === "object" && !Array.isArray(body.values)
+            ? body.values
+            : cardBody.values && typeof cardBody.values === "object"
+              ? cardBody.values
+              : {}
+        ) as Values;
+        const resolved = resolveValues(model, rawVals, filled);
+        const price = quoteJob(model, { prompt: effPrompt, values: resolved, filled, count: effCount }).millicredits;
+
+        answer.modelId = model.id;
+        answer.prompt = effPrompt;
+        answer.values = resolved;
+        answer.count = effCount;
+        patch.title = `Generate with ${model.name}`;
+        patch.modelId = model.id;
+        patch.modelName = model.name;
+        patch.prompt = effPrompt;
+        patch.values = resolved;
+        patch.count = effCount;
+        patch.price = price;
+        patch.priceLabel = `${formatCredits(price)} credits`;
+      }
+    }
   } else {
     if (typeof body.choice !== "string" || !body.choice.trim() || body.choice.length > 500) throw badRequest("Pick a choice or type a short answer.");
     answer = { status: "answered", choice: body.choice.trim() };
