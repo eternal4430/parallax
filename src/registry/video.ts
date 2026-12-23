@@ -169,6 +169,13 @@ const routerModels: ModelDef[] = [
     aspects: WIDE_TALL, frames: "first", sound: true, eta: 110,
   }),
   routerVideo({
+    id: "happywan", slug: "alibaba/happywan", endpoint: "openrouter.alibaba-happywan",
+    name: "HappyWan", vendor: "Alibaba", tagline: "All-in-one video up to 45 seconds with native audio.",
+    badges: ["45s", "Sound"],
+    durations: { min: 2, max: 45 }, defaultDuration: 5, resolutions: ["480p", "720p", "1080p"], defaultResolution: "720p",
+    aspects: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9"], frames: "both", sound: true, eta: 150,
+  }),
+  routerVideo({
     id: "happyhorse-1.1", slug: "alibaba/happyhorse-1.1", endpoint: "openrouter.x.alibaba-happyhorse-1-1",
     name: "HappyHorse 1.1", vendor: "Alibaba", tagline: "Stylised, lively motion in seven frame shapes.",
     durations: { min: 3, max: 15 }, defaultDuration: 5, resolutions: ["720p", "1080p"], defaultResolution: "720p",
@@ -181,12 +188,125 @@ const routerModels: ModelDef[] = [
     aspects: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "9:21"], frames: "first", sound: false, eta: 110,
   }),
   routerVideo({
+    id: "flux-3.1-video", slug: "black-forest-labs/flux-3-1-video", endpoint: "openrouter.black-forest-labs-flux-3-1-video",
+    name: "FLUX 3.1 Video", vendor: "Black Forest Labs", tagline: "Newer FLUX video model, up to 4K with sound.",
+    badges: ["4K", "Sound"],
+    durations: { min: 5, max: 20 }, defaultDuration: 5, resolutions: ["720p", "1080p", "2K", "4K"], defaultResolution: "720p",
+    aspects: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "2:1", "9:21"], frames: "both", sound: true, eta: 160,
+  }),
+  routerVideo({
     id: "flux-3-video", slug: "black-forest-labs/flux-3-video", endpoint: "openrouter.x.black-forest-labs-flux-3-video",
     name: "FLUX 3 Video", vendor: "Black Forest Labs", tagline: "Photographic detail from the FLUX image family.",
     badges: ["Sound"],
     durations: { min: 5, max: 20 }, defaultDuration: 5, resolutions: ["720p", "1080p"], defaultResolution: "720p",
     aspects: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"], frames: "both", sound: true, eta: 180,
   }),
+  {
+    id: "gemini-omni-1.2-flash",
+    kind: "video",
+    name: "Gemini Omni 1.2 Flash",
+    vendor: "Google",
+    tagline: "Fast Google video with native audio, 360p to 4K.",
+    badges: ["4K", "Sound"],
+    status: "available",
+    surfaces: ["video"],
+    prompt: PROMPT,
+    slots: [START, END],
+    controls: [
+      aspect(WIDE_TALL),
+      resolution(["360p", "720p", "1080p", "4K"], "720p"),
+      duration({ min: 3, max: 15 }, 3),
+    ],
+    batch: { max: 4, native: false },
+    output: "video",
+    eta: 90,
+    build({ prompt, values, media }: BuildContext) {
+      const frames: unknown[] = [];
+      if (media.start?.[0]) frames.push({ type: "image_url", image_url: { url: media.start[0].url }, frame_type: "first_frame" });
+      if (media.end?.[0]) frames.push({ type: "image_url", image_url: { url: media.end[0].url }, frame_type: "last_frame" });
+      return {
+        endpoint: "openrouter.google-gemini-omni-1-2-flash",
+        body: compact({
+          model: "google/gemini-omni-1.2-flash",
+          prompt,
+          duration: Number(values.duration),
+          resolution: values.resolution,
+          aspect_ratio: values.aspect,
+          generate_audio: true,
+          frame_images: frames.length ? frames : undefined,
+        }),
+      };
+    },
+  },
+  {
+    id: "gemini-omni-1.1-flash",
+    kind: "video",
+    name: "Gemini Omni 1.1 Flash",
+    vendor: "Google",
+    tagline: "Fast Google video with native audio, up to 10s.",
+    badges: ["4K", "Sound"],
+    status: "available",
+    surfaces: ["video"],
+    prompt: PROMPT,
+    slots: [START, END],
+    controls: [
+      aspect(WIDE_TALL),
+      resolution(["360p", "720p", "1080p", "4K"], "720p"),
+      duration({ min: 3, max: 10 }, 3),
+    ],
+    batch: { max: 4, native: false },
+    output: "video",
+    eta: 90,
+    build({ prompt, values, media }: BuildContext) {
+      const frames: unknown[] = [];
+      if (media.start?.[0]) frames.push({ type: "image_url", image_url: { url: media.start[0].url }, frame_type: "first_frame" });
+      if (media.end?.[0]) frames.push({ type: "image_url", image_url: { url: media.end[0].url }, frame_type: "last_frame" });
+      return {
+        endpoint: "openrouter.google-gemini-omni-1-1-flash",
+        body: compact({
+          model: "google/gemini-omni-1.1-flash",
+          prompt,
+          duration: Number(values.duration),
+          resolution: values.resolution,
+          aspect_ratio: values.aspect,
+          generate_audio: true,
+          frame_images: frames.length ? frames : undefined,
+        }),
+      };
+    },
+  },
+  {
+    id: "muse-video-2",
+    kind: "video",
+    name: "Muse Video 2",
+    vendor: "Meta",
+    tagline: "Fast 720p text-to-video up to 30 seconds.",
+    badges: ["30s"],
+    status: "available",
+    surfaces: ["video"],
+    prompt: PROMPT,
+    slots: [],
+    controls: [
+      aspect(["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]),
+      duration({ min: 4, max: 30 }, 5),
+    ],
+    batch: { max: 4, native: false },
+    output: "video",
+    eta: 75,
+    build({ prompt, values }: BuildContext) {
+      return {
+        endpoint: "openrouter.video-gen.muse-video-2",
+        body: {
+          model: "meta/muse-video-2",
+          task: "generate",
+          prompt,
+          duration: Number(values.duration),
+          resolution: "720p",
+          aspect_ratio: values.aspect,
+        },
+      };
+    },
+  },
   routerVideo({
     id: "runway-gen-4.5", slug: "runway/gen-4.5", endpoint: "openrouter.x.runway-gen-4-5",
     name: "Gen-4.5", vendor: "Runway", tagline: "Cinematic, controllable motion from a start frame or text.",

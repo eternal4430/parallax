@@ -179,12 +179,56 @@ const minimaxImage: ModelDef = {
   },
 };
 
+const museImage2: ModelDef = {
+  id: "muse-image-2",
+  kind: "image",
+  name: "Muse Image 2",
+  vendor: "Meta",
+  tagline: "Fast, low-cost stills up to 4K in wide aspect choices.",
+  badges: ["4K", "Budget"],
+  status: "available",
+  surfaces: ["image"],
+  prompt: PROMPT,
+  slots: [],
+  controls: [
+    aspect(["1:1", "4:5", "3:4", "2:3", "9:16", "5:4", "4:3", "3:2", "16:9", "21:9"], "1:1"),
+    {
+      id: "resolution",
+      label: "Size",
+      type: "select",
+      display: "chips",
+      default: "1K",
+      options: ["512", "768", "1K", "1.5K", "2K", "2.5K", "3.5K", "4K"].map((v) => ({ value: v, label: v })),
+    },
+  ],
+  batch: { max: 4, native: true },
+  output: "image",
+  eta: 15,
+  build({ prompt, values, count }) {
+    return {
+      endpoint: "openrouter.image-gen.muse-image-2",
+      body: { model: "meta/muse-image-2", prompt, aspect_ratio: values.aspect, resolution: values.resolution, n: count },
+    };
+  },
+};
+
 export const imageModels: ModelDef[] = [
+  geminiImage({
+    id: "nano-banana-3", model: "gemini-nano-banana-3", endpoint: "google-ai.image-gen.gemini-nano-banana-3",
+    name: "Nano Banana 3", tagline: "Latest Gemini image model, up to 8K.",
+    badges: ["8K", "Text"], featured: true, sizes: ["1K", "2K", "4K", "8K"], defaultSize: "2K", maxRefs: 8, eta: 35,
+  }),
+  geminiImage({
+    id: "nano-banana-2.1", model: "gemini-nano-banana-2.1", endpoint: "google-ai.image-gen.gemini-nano-banana-2-1",
+    name: "Nano Banana 2.1", tagline: "Upgraded Gemini image generation up to 4K.",
+    badges: ["4K", "Edit"], featured: true, sizes: ["1K", "2K", "4K"], defaultSize: "2K", maxRefs: 8, eta: 20,
+  }),
   geminiImage({
     id: "nano-banana-pro", model: "gemini-3-pro-image", endpoint: "google-ai.image-gen.gemini-3-pro-image",
     name: "Nano Banana Pro", tagline: "Studio-grade stills with accurate text, up to 4K.",
     badges: ["4K", "Text"], featured: true, sizes: ["1K", "2K", "4K"], defaultSize: "2K", maxRefs: 8, eta: 35,
   }),
+  museImage2,
   geminiImage({
     id: "nano-banana-2", model: "gemini-3.1-flash-image", endpoint: "google-ai.image-gen.gemini-3-1-flash-image",
     name: "Nano Banana 2", tagline: "Fast edits and consistent characters from references.",

@@ -175,6 +175,84 @@
    },
    "async": null
   },
+  "google-ai.image-gen.gemini-nano-banana-2-1": {
+   "provider": "google-ai",
+   "platform": "image-gen",
+   "name": "Google: Nano Banana 2.1",
+   "method": "POST",
+   "path": "/models/{model}:generateContent",
+   "params": [
+    "model",
+    "fields"
+   ],
+   "cost": {
+    "table": [
+     {
+      "when": {
+       "body.generationConfig.imageConfig.imageSize": "1K"
+      },
+      "value": 0.07
+     },
+     {
+      "when": {
+       "body.generationConfig.imageConfig.imageSize": "2K"
+      },
+      "value": 0.09
+     },
+     {
+      "when": {
+       "body.generationConfig.imageConfig.imageSize": "4K"
+      },
+      "value": 0.15
+     }
+    ],
+    "ceiling": 0.165,
+    "settle": "usage"
+   },
+   "async": null
+  },
+  "google-ai.image-gen.gemini-nano-banana-3": {
+   "provider": "google-ai",
+   "platform": "image-gen",
+   "name": "Google: Nano Banana 3",
+   "method": "POST",
+   "path": "/models/{model}:generateContent",
+   "params": [
+    "model",
+    "fields"
+   ],
+   "cost": {
+    "table": [
+     {
+      "when": {
+       "body.generationConfig.imageConfig.imageSize": "1K"
+      },
+      "value": 0.07
+     },
+     {
+      "when": {
+       "body.generationConfig.imageConfig.imageSize": "2K"
+      },
+      "value": 0.09
+     },
+     {
+      "when": {
+       "body.generationConfig.imageConfig.imageSize": "4K"
+      },
+      "value": 0.15
+     },
+     {
+      "when": {
+       "body.generationConfig.imageConfig.imageSize": "8K"
+      },
+      "value": 0.38
+     }
+    ],
+    "ceiling": 0.4,
+    "settle": "usage"
+   },
+   "async": null
+  },
   "google-ai.music-gen.lyria-3-5": {
    "provider": "google-ai",
    "platform": "music-gen",
@@ -595,6 +673,278 @@
    },
    "async": null
   },
+  "openrouter.alibaba-happywan": {
+   "provider": "openrouter",
+   "platform": "video-gen",
+   "name": "Alibaba: HappyWan",
+   "method": "POST",
+   "path": "/videos",
+   "params": [],
+   "cost": {
+    "table": [
+     {
+      "when": {
+       "body.model": "alibaba/happywan",
+       "body.resolution": "1080p"
+      },
+      "value": 0.2,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "alibaba/happywan",
+       "body.resolution": "480p"
+      },
+      "value": 0.05,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "alibaba/happywan",
+       "body.resolution": "720p"
+      },
+      "value": 0.1,
+      "times": "body.duration"
+     }
+    ],
+    "ceiling": 9.000000001,
+    "settle": "usage"
+   },
+   "async": {
+    "interval": 30,
+    "statusPath": "status",
+    "success": [
+     "completed"
+    ],
+    "failure": [
+     "failed",
+     "cancelled",
+     "expired"
+    ],
+    "fetch": "openrouter.video-gen.result.retrieve",
+    "fetchParam": {
+     "name": "id",
+     "valueFrom": "id"
+    }
+   }
+  },
+  "openrouter.black-forest-labs-flux-3-1-video": {
+   "provider": "openrouter",
+   "platform": "video-gen",
+   "name": "Black Forest Labs: FLUX 3.1 Video",
+   "method": "POST",
+   "path": "/videos",
+   "params": [],
+   "cost": {
+    "table": [
+     {
+      "when": {
+       "body.model": "black-forest-labs/flux-3-1-video",
+       "body.resolution": "1080p"
+      },
+      "value": 0.23,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "black-forest-labs/flux-3-1-video",
+       "body.resolution": "2K"
+      },
+      "value": 0.3,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "black-forest-labs/flux-3-1-video",
+       "body.resolution": "4K"
+      },
+      "value": 0.44,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "black-forest-labs/flux-3-1-video",
+       "body.resolution": "720p"
+      },
+      "value": 0.13,
+      "times": "body.duration"
+     }
+    ],
+    "ceiling": 8.800000001,
+    "settle": "usage"
+   },
+   "async": {
+    "interval": 30,
+    "statusPath": "status",
+    "success": [
+     "completed"
+    ],
+    "failure": [
+     "failed",
+     "cancelled",
+     "expired"
+    ],
+    "fetch": "openrouter.video-gen.result.retrieve",
+    "fetchParam": {
+     "name": "id",
+     "valueFrom": "id"
+    }
+   }
+  },
+  "openrouter.google-gemini-omni-1-1-flash": {
+   "provider": "openrouter",
+   "platform": "video-gen",
+   "name": "Google: Gemini Omni 1.1 Flash",
+   "method": "POST",
+   "path": "/videos",
+   "params": [],
+   "cost": {
+    "table": [
+     {
+      "when": {
+       "body.model": "google/gemini-omni-1.1-flash",
+       "body.resolution": "360p",
+       "body.generate_audio": true
+      },
+      "value": 0.023172,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "google/gemini-omni-1.1-flash",
+       "body.resolution": "4K",
+       "body.generate_audio": true
+      },
+      "value": 0.208512,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "google/gemini-omni-1.1-flash",
+       "body.resolution": "720p",
+       "body.generate_audio": true
+      },
+      "value": 0.069504,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "google/gemini-omni-1.1-flash",
+       "body.generate_audio": true
+      },
+      "value": 0.104256,
+      "times": "body.duration"
+     }
+    ],
+    "ceiling": 2.085120001,
+    "settle": "usage"
+   },
+   "async": {
+    "interval": 30,
+    "statusPath": "status",
+    "success": [
+     "completed"
+    ],
+    "failure": [
+     "failed",
+     "cancelled",
+     "expired"
+    ],
+    "fetch": "openrouter.video-gen.result.retrieve",
+    "fetchParam": {
+     "name": "id",
+     "valueFrom": "id"
+    }
+   }
+  },
+  "openrouter.google-gemini-omni-1-2-flash": {
+   "provider": "openrouter",
+   "platform": "video-gen",
+   "name": "Google: Gemini Omni 1.2 Flash",
+   "method": "POST",
+   "path": "/videos",
+   "params": [],
+   "cost": {
+    "table": [
+     {
+      "when": {
+       "body.model": "google/gemini-omni-1.2-flash",
+       "body.resolution": "360p",
+       "body.generate_audio": true
+      },
+      "value": 0.023172,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "google/gemini-omni-1.2-flash",
+       "body.resolution": "4K",
+       "body.generate_audio": true
+      },
+      "value": 0.208512,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "google/gemini-omni-1.2-flash",
+       "body.resolution": "720p",
+       "body.generate_audio": true
+      },
+      "value": 0.069504,
+      "times": "body.duration"
+     },
+     {
+      "when": {
+       "body.model": "google/gemini-omni-1.2-flash",
+       "body.generate_audio": true
+      },
+      "value": 0.104256,
+      "times": "body.duration"
+     }
+    ],
+    "ceiling": 3.127680001,
+    "settle": "usage"
+   },
+   "async": {
+    "interval": 30,
+    "statusPath": "status",
+    "success": [
+     "completed"
+    ],
+    "failure": [
+     "failed",
+     "cancelled",
+     "expired"
+    ],
+    "fetch": "openrouter.video-gen.result.retrieve",
+    "fetchParam": {
+     "name": "id",
+     "valueFrom": "id"
+    }
+   }
+  },
+  "openrouter.image-gen.muse-image-2": {
+   "provider": "openrouter",
+   "platform": "image-gen",
+   "name": "Meta: Muse Image 2",
+   "method": "POST",
+   "path": "/images",
+   "params": [],
+   "cost": {
+    "table": [
+     {
+      "when": {
+       "body.model": "meta/muse-image-2"
+      },
+      "value": 0.01,
+      "times": "body.n"
+     }
+    ],
+    "ceiling": 0.100000001,
+    "settle": "usage"
+   },
+   "async": null
+  },
   "openrouter.video-gen.models.list": {
    "provider": "openrouter",
    "platform": null,
@@ -608,6 +958,45 @@
     "unit": "call"
    },
    "async": null
+  },
+  "openrouter.video-gen.muse-video-2": {
+   "provider": "openrouter",
+   "platform": "video-gen",
+   "name": "Meta: Muse Video 2",
+   "method": "POST",
+   "path": "/videos",
+   "params": [],
+   "cost": {
+    "table": [
+     {
+      "when": {
+       "body.model": "meta/muse-video-2",
+       "body.task": "generate"
+      },
+      "value": 0.08,
+      "times": "body.duration"
+     }
+    ],
+    "ceiling": 4.81,
+    "settle": "usage"
+   },
+   "async": {
+    "interval": 30,
+    "statusPath": "status",
+    "success": [
+     "completed"
+    ],
+    "failure": [
+     "failed",
+     "cancelled",
+     "expired"
+    ],
+    "fetch": "openrouter.video-gen.result.retrieve",
+    "fetchParam": {
+     "name": "id",
+     "valueFrom": "id"
+    }
+   }
   },
   "openrouter.video-gen.result.retrieve": {
    "provider": "openrouter",
